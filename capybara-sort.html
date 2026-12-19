@@ -407,6 +407,7 @@ function vox(o) {
   if (!AC) return;
   const { t = 0, dur = 0.5, f, v = 'a', vol = 0.3, rasp = 0, raspRate = 55, drive = 2, vib = 0, vibRate = 6, breath = 0.15,
     scale = 1.15, attack = 0.02, release = 0.08, dest = SIGDEST || sfxBus } = o;
+  const atk = Math.max(attack, 0.025), brth = breath * 0.6;
   const now = AC.currentTime + Math.max(0, t), end = now + dur, stop = end + release + 0.05;
   const src = AC.createOscillator(); src.type = 'sawtooth';
   if (Array.isArray(f)) { src.frequency.setValueAtTime(f[0][1], now); for (let i = 1; i < f.length; i++) src.frequency.exponentialRampToValueAtTime(f[i][1], now + f[i][0] * dur); }
@@ -415,7 +416,7 @@ function vox(o) {
   const pre = AC.createGain(); src.connect(pre);
   if (rasp) { const am = AC.createOscillator(), ag = AC.createGain(); am.type = 'square'; am.frequency.value = raspRate; ag.gain.value = rasp * 0.5;
     pre.gain.value = 1 - rasp * 0.5; am.connect(ag); ag.connect(pre.gain); am.start(now); am.stop(stop); }
-  const ns = AC.createBufferSource(); ns.buffer = noiseBuf; ns.loop = true; const ng = AC.createGain(); ng.gain.value = breath; ns.connect(ng); ng.connect(pre);
+  const ns = AC.createBufferSource(); ns.buffer = noiseBuf; ns.loop = true; const ng = AC.createGain(); ng.gain.value = brth; ns.connect(ng); ng.connect(pre);
   const ws = AC.createWaveShaper(); ws.curve = shaper(drive); pre.connect(ws);
   const out = AC.createGain(); out.gain.value = 3.2;
   const vs = typeof v === 'string' ? [[0, v]] : v;
@@ -423,8 +424,8 @@ function vox(o) {
     const g = AC.createGain(); g.gain.value = [1, 0.7, 0.35][fi];
     vs.forEach(([rt, vw], j) => { const fr = VOWEL[vw][fi] * scale; if (j === 0) bp.frequency.setValueAtTime(fr, now); else bp.frequency.setTargetAtTime(fr, now + rt * dur, 0.03); });
     ws.connect(bp); bp.connect(g); g.connect(out); });
-  const env = AC.createGain(); env.gain.setValueAtTime(0, now); env.gain.linearRampToValueAtTime(vol, now + attack);
-  env.gain.setValueAtTime(vol, end); env.gain.linearRampToValueAtTime(0, end + release);
+  const env = AC.createGain(); env.gain.setValueAtTime(0, now); env.gain.linearRampToValueAtTime(vol, now + atk);
+  env.gain.setValueAtTime(vol, end); env.gain.linearRampToValueAtTime(0, end + Math.max(release, 0.1));
   out.connect(env); env.connect(dest);
   src.start(now); src.stop(stop); ns.start(now, Math.random() * 0.5); ns.stop(stop);
 }
@@ -489,12 +490,17 @@ const SIG = {
     [0, 0.14, 0.28].forEach(t => airhorn(t, 0.08, 0.12)); airhorn(0.42, 0.4, 0.12); } },
 };
 const SIG_LV = {yuzu: 0.61, towel: 1.36, flower: 0.73, ribbon: 0.69, beanie: 0.95, glasses: 1.18, sprout: 1.18, crown: 1.09, strawberry: 1.3, santa: 1.29, bee: 1.23, ninja: 0.95, dino: 0.9, party: 1.19, headphones: 2.2}; // 소리별 음량 보정
+const SIG_MASTER = 0.5;  // 카피바라 소리 전체 음량 (0~1)
 let lastSig = null;
 function signature(k) {
   const sg = SIG[TYPES[k].acc]; if (!sg) return '';
   if (AC && save.sfx) {
     if (lastSig) { const g0 = lastSig; g0.gain.setTargetAtTime(0, AC.currentTime, 0.03); setTimeout(() => g0.disconnect(), 300); }
-    const g = AC.createGain(); g.gain.value = SIG_LV[TYPES[k].acc] || 1; g.connect(sfxBus); lastSig = g;
+    const g = AC.createGain(); g.gain.value = (SIG_LV[TYPES[k].acc] || 1) * SIG_MASTER;
+    // 날카로운 고음을 깎아 부드럽게 섞이도록
+    const lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2800; lp.Q.value = 0.5;
+    const hs = AC.createBiquadFilter(); hs.type = 'highshelf'; hs.frequency.value = 1800; hs.gain.value = -5;
+    g.connect(lp); lp.connect(hs); hs.connect(sfxBus); lastSig = g;
     SIGDEST = g; try { sg.play(); } finally { SIGDEST = null; }
   }
   return sg.say;
