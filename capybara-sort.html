@@ -1287,10 +1287,19 @@ function startLevel(regen) {
   G.par = computePar(G.initial, G.typeCount);
   parts.length = 0;
   layout();
-  const now = performance.now(); let i = 0;
-  const order = []; G.towers.forEach(t => t.items.forEach(a => order.push(a)));
-  order.sort(() => Math.random() - 0.5).forEach(a => { a.drop = { t0:now + 250 + i * 55, dur:650, from:H * 0.9 }; i++; });
-  G.introUntil = now + 250 + i * 55 + 400; dropPops = 0;
+  // 입장: 왼쪽 절반 선반 친구들은 왼쪽 아래에서, 오른쪽 절반은 오른쪽 아래에서 줄지어 걸어와 폴짝!
+  const now = performance.now(), floorY = H - 6, gap = S * 0.92, v = Math.max(420, W * 1.15);
+  const qL = [], qR = [];
+  G.towers.forEach((t, ti) => t.items.forEach((a, k) => { const p = slotPos(ti, k); (p.x < W / 2 ? qL : qR).push({ a, ti, k, x:p.x, y:p.y }); }));
+  qL.sort((u, w) => u.x - w.x || w.y - u.y); qR.sort((u, w) => w.x - u.x || w.y - u.y);
+  let endT = now;
+  [[qL, 1], [qR, -1]].forEach(([q, dir]) => q.forEach((it, j) => {
+    const sx = dir > 0 ? -S * 0.8 - j * gap : W + S * 0.8 + j * gap, lx = it.x - dir * S * 0.7;
+    const t0 = now + 350, walk = Math.abs(lx - sx) / v * 1000, rise = floorY - it.y, jump = 300 + rise * 0.55;
+    it.a.enter = { t0, sx, lx, ly:floorY, dir, walk, jump, ti:it.ti, k:it.k, h:S * 0.7 + rise * 0.18 };
+    endT = Math.max(endT, t0 + walk + jump);
+  }));
+  G.introUntil = endT + 150; dropPops = 0;
   floatText(W / 2, H * 0.42, `레벨 ${G.level}`, Math.min(W * 0.13, 60), '#e07a3f');
   if (G.level % 10 === 1) floatText(W / 2, H * 0.42 + Math.min(W * 0.1, 46), theme.name, Math.min(W * 0.07, 28), '#8a5a3b');
   SFX.whoosh(); updateHUD();
@@ -1338,7 +1347,7 @@ function drawShelf(i, now) {
   for (let k = 0; k < t.cap; k++) drawCushion(ctx, save.cushion, x + 8 + k * S + S / 2, y, S);
   const D = S * SPR, runStart = t.items.length - runLen(kindsOf(t));
   for (let k = 0; k < t.items.length; k++) {
-    const a = t.items[k]; if (a.flying) continue;
+    const a = t.items[k]; if (a.flying || a.enter) continue;
     const px = x + 8 + k * S + S / 2, sel = G.sel === i && k >= runStart;
     const res = poseOf(a, now, { x:px, y, s:S, done:t.done, selected:sel, shakeAt:sel ? G.shakeAt : 0, lookDir:sel ? lookDirFor(px, now) : 0,
       left:t.items[k - 1], right:t.items[k + 1], noIdle:G.won });
@@ -1353,6 +1362,35 @@ function drawShelf(i, now) {
     ctx.fillStyle = '#ffb703'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.moveTo(ax - 13, ay - 12); ctx.lineTo(ax + 13, ay - 12); ctx.lineTo(ax, ay + 4); ctx.closePath(); ctx.fill(); ctx.stroke();
   }
+}
+let lastStep = 0;
+function drawIntro(now) {
+  const D = S * SPR; let walking = false;
+  G.towers.forEach((t, ti) => t.items.forEach((a, k) => {
+    const E = a.enter; if (!E) return;
+    const el = now - E.t0; if (el < 0) return;
+    const tp = slotPos(ti, k);
+    if (el < E.walk) {                                  // 줄지어 걷기
+      const x = E.sx + (E.lx - E.sx) * (el / E.walk); if (x < -D || x > W + D) return;
+      walking = true;
+      const ph = el / 95 + a.id, P = facePose(a.k, false);
+      P.look = E.dir * 0.7; P.headDx = E.dir * 2.4; P.rot = Math.sin(ph) * 0.09; P.sy *= 1 + Math.sin(ph * 2) * 0.04;
+      const dy = -Math.abs(Math.sin(ph)) * S * 0.12;
+      shadowAt(ctx, x, E.ly, D, 0.9); renderCapy(ctx, a.k, x, E.ly + dy, D, P);
+    } else if (el < E.walk + E.jump) {                  // 폴짝 뛰어 자리로
+      const p = (el - E.walk) / E.jump;
+      if (!E.launched) { E.launched = 1; dust(E.lx, E.ly, S, 3); if (dropPops++ % 2 === 0) SFX.jump(rand(0.9, 1.2)); }
+      const q = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+      const x = E.lx + (tp.x - E.lx) * q, y = E.ly + (tp.y - E.ly) * q - E.h * 4 * q * (1 - q);
+      const P = facePose(a.k, false), vv = Math.abs(1 - 2 * p); P.eye = p < 0.5 ? 'wide' : 'happy'; P.mouth = 'o';
+      P.sy = 1 + 0.16 * vv; P.sx = 1 - 0.08 * vv; P.rot = E.dir * Math.sin(p * Math.PI) * 0.25; P.look = E.dir * 0.5;
+      renderCapy(ctx, a.k, x, y, D, P);
+    } else {                                            // 착지
+      a.enter = null; a.land = now; dust(tp.x, tp.y, S, 4); t.bounce = now;
+      if (dropPops++ % 3 === 0) SFX.pop(rand(0.9, 1.3));
+    }
+  }));
+  if (walking && now - lastStep > 120) { lastStep = now; tone({ type:'triangle', f:rand(180, 240), dur:0.05, vol:0.06, lp:900 }); }
 }
 function drawFlights(now) {
   const D = S * SPR;
@@ -1641,7 +1679,7 @@ function frame(now) {
   ctx.save();
   if (G.shake) { const e = (now - G.shake.t0) / G.shake.dur; if (e >= 1) G.shake = null; else { const a = G.shake.amp * (1 - e); ctx.translate(rand(-a, a), rand(-a, a)); } }
   if (mode === 'title') drawTitle(now);
-  else { for (let i = 0; i < G.towers.length; i++) drawShelf(i, now); drawFlights(now); }
+  else { for (let i = 0; i < G.towers.length; i++) drawShelf(i, now); drawIntro(now); drawFlights(now); }
   drawParticles(ctx, now);
   ctx.restore();
   if (G.flash) { const e = (now - G.flash.t0) / G.flash.dur; if (e >= 1) G.flash = null; else { ctx.fillStyle = `rgba(255,255,240,${0.45 * (1 - e)})`; ctx.fillRect(0, 0, W, H); } }
