@@ -438,58 +438,66 @@ function airhorn(t, dur, vol = 0.22) {
     const og = AC.createGain(); og.gain.value = 0.3; o.connect(og); og.connect(ws); o.start(now); o.stop(now + dur + 0.1); });
 }
 
-// ── 카피바라별 개그 소리 (귀엽게 웃긴 톤) — say: 말풍선, dur: 표정 연기 길이(ms) ──
+// ── 설치류 울음 재료: 휘파람(마멋·카피바라), 클릭(가르랑), 칩(다람쥐) ──
+function whistle({ t = 0, dur = 0.25, f, vol = 0.2, vib = 0, vibRate = 12, breath = 0.04, harm = 0.12 }) {
+  if (!AC) return; const now = AC.currentTime + Math.max(0, t), d = SIGDEST || sfxBus;
+  const mk = (mul, v) => { const o = AC.createOscillator(); o.type = 'sine';
+    if (Array.isArray(f)) { o.frequency.setValueAtTime(f[0][1] * mul, now); for (let i = 1; i < f.length; i++) o.frequency.exponentialRampToValueAtTime(f[i][1] * mul, now + f[i][0] * dur); }
+    else o.frequency.value = f * mul;
+    if (vib) { const l = AC.createOscillator(), lg = AC.createGain(); l.frequency.value = vibRate; lg.gain.value = vib * mul; l.connect(lg); lg.connect(o.frequency); l.start(now); l.stop(now + dur + 0.1); }
+    const g = AC.createGain(); g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(v, now + Math.min(0.015, dur * 0.2));
+    g.gain.setValueAtTime(v, now + dur * 0.7); g.gain.linearRampToValueAtTime(0, now + dur);
+    o.connect(g); g.connect(d); o.start(now); o.stop(now + dur + 0.05); };
+  mk(1, vol); mk(2, vol * harm);
+  if (breath) noise({ t, dur:dur * 0.9, vol:breath, ftype:'highpass', freq:3000, q:0.5 });
+}
+const click = (t, vol = 0.15, freq = 1800) => noise({ t, dur:0.012, vol, freq, q:3 });
+const wheek = (t, b, vol = 0.26) => whistle({ t, f:[[0,b],[0.6,b*1.8],[1,b*1.6]], dur:0.2, vol, vib:20, vibRate:20, breath:0.03 });
+
+// ── 카피바라별 소리 (실제 설치류 울음 기반) — say: 말풍선, dur: 표정 연기 길이(ms) ──
 const SIG = {
-  yuzu: { say:'꺄아아앗!', dur:800, play() {
-    vox({ dur:0.6, f:[[0,700],[0.12,920],[0.7,860],[1,780]], v:'a', vol:0.4, drive:1.8, vib:16, vibRate:8, breath:0.12, scale:1.45, attack:0.01, release:0.08 }); } },
-  towel: { say:'후아~ 좋다~', dur:1100, play() {
-    vox({ dur:0.32, f:[[0,330],[1,260]], v:[[0,'u'],[0.5,'a']], vol:0.3, breath:0.4, drive:1.3, scale:1.35, attack:0.05 });
-    vox({ t:0.42, dur:0.45, f:[[0,400],[0.4,370],[1,300]], v:[[0,'o'],[0.4,'a']], vol:0.32, vib:6, vibRate:5, drive:1.3, scale:1.4 });
-    for (let i = 0; i < 3; i++) tone({ f:[[0,300+i*60],[1,600+i*80]], t:0.95+i*0.08, dur:0.06, vol:0.1 }); } },
-  flower: { say:'라~라~라~ 삑!', dur:1100, play() {
-    [784, 988, 1175].forEach((f, i) => vox({ t:i*0.16, dur:0.14, f, v:'a', vol:0.28, vib:14, vibRate:7, drive:1.3, scale:1.45, breath:0.06 }));
-    vox({ t:0.5, dur:0.38, f:[[0,1319],[0.6,1330],[0.66,1800],[1,1850]], v:[[0,'a'],[0.66,'i']], vol:0.28, vib:18, vibRate:7, drive:1.5, scale:1.5, breath:0.06 }); } },
-  ribbon: { say:'음~마! 히힛', dur:1000, play() {
-    vox({ dur:0.28, f:[[0,330],[1,380]], v:'m', vol:0.28, drive:1.2, breath:0.05, scale:1.4, attack:0.04 });
-    noise({ t:0.29, dur:0.03, vol:0.2, freq:2600, q:2 });
-    vox({ t:0.3, dur:0.12, f:[[0,480],[1,420]], v:'a', vol:0.32, drive:1.5, scale:1.4, attack:0.004 });
-    [0, 1].forEach(i => vox({ t:0.55+i*0.1, dur:0.06, f:[[0,950-i*70],[1,850-i*70]], v:'i', vol:0.25, breath:0.35, scale:1.5, attack:0.005, release:0.03 })); } },
-  beanie: { say:'에…에…에취!', dur:1250, play() {
-    [[0, 420, 0.16], [0.28, 460, 0.18]].forEach(([t, f, d]) => vox({ t, dur:d, f:[[0,f],[1,f*1.2]], v:'e', vol:0.24, breath:0.35, drive:1.3, scale:1.4, attack:0.04 }));
-    noise({ t:0.72, dur:0.16, vol:0.22, ftype:'bandpass', freq:3500, q:0.7 });
-    vox({ t:0.72, dur:0.18, f:[[0,700],[1,480]], v:'i', vol:0.34, drive:2, breath:0.4, scale:1.45, attack:0.004 }); } },
-  glasses: { say:'오~예~', dur:900, play() {
-    vox({ dur:0.65, f:[[0,170],[0.2,210],[1,160]], v:[[0,'o'],[0.3,'e']], vol:0.36, rasp:0.12, raspRate:35, drive:1.8, vib:6, vibRate:5, breath:0.12, scale:1.1, attack:0.03 });
-    noise({ t:0.7, dur:0.03, vol:0.18, freq:2500, q:2 }); } },
-  sprout: { say:'우와아?', dur:900, play() {
-    vox({ dur:0.5, f:[[0,380],[0.5,420],[1,880]], v:[[0,'u'],[0.3,'a']], vol:0.3, scale:1.55, breath:0.1, drive:1.3 });
-    tone({ f:[[0,500],[1,1100]], t:0.55, dur:0.2, vol:0.12, vib:60, vibRate:16 }); } },
-  crown: { say:'오호호홋!', dur:800, play() {
-    vox({ dur:0.16, f:[[0,820],[1,960]], v:'o', vol:0.28, vib:12, vibRate:8, scale:1.5, breath:0.2, drive:1.3 });
-    for (let i = 0; i < 4; i++) vox({ t:0.22+i*0.11, dur:0.07, f:[[0,940-i*40],[1,880-i*40]], v:'o', vol:0.28, breath:0.45, scale:1.5, drive:1.3, attack:0.005, release:0.03 }); } },
-  strawberry: { say:'냠냠… 끄윽!', dur:1000, play() {
-    for (let i = 0; i < 3; i++) { noise({ t:i*0.12, dur:0.06, vol:0.18, ftype:'lowpass', freq:1300, q:2 }); tone({ f:[[0,560],[1,420]], t:i*0.12, dur:0.05, vol:0.08 }); }
-    vox({ t:0.48, dur:0.26, f:[[0,190],[0.4,220],[1,150]], v:[[0,'eo'],[0.5,'u']], vol:0.36, rasp:0.35, raspRate:30, drive:2.5, breath:0.15, scale:1.15, attack:0.01 }); } },
-  santa: { say:'호호호~', dur:900, play() {
-    [0, 0.2].forEach(t => vox({ t, dur:0.12, f:[[0,230],[1,205]], v:'o', vol:0.32, rasp:0.1, breath:0.45, drive:1.5, scale:1.05, attack:0.006 }));
-    vox({ t:0.4, dur:0.38, f:[[0,240],[1,190]], v:'o', vol:0.32, rasp:0.1, breath:0.35, drive:1.5, scale:1.05, vib:6, vibRate:5 }); } },
-  bee: { say:'으아앗! 붕붕', dur:900, play() {
-    vox({ dur:0.5, f:[[0,600],[0.25,820],[1,760]], v:[[0,'u'],[0.15,'a']], vol:0.32, rasp:0.45, raspRate:18, drive:1.6, breath:0.1, scale:1.5, attack:0.01 });
-    tone({ type:'sawtooth', f:[[0,200],[1,230]], t:0.52, dur:0.3, vol:0.05, lp:1200, vib:18, vibRate:26 }); } },
-  ninja: { say:'핫! 얍!', dur:800, play() {
-    vox({ dur:0.08, f:560, v:'a', vol:0.32, breath:0.4, drive:2, scale:1.35, attack:0.003, release:0.02 });
-    vox({ t:0.2, dur:0.14, f:[[0,620],[1,560]], v:[[0,'i'],[0.3,'a']], vol:0.34, breath:0.3, drive:2, scale:1.35, attack:0.003 });
-    [2637, 3729].forEach(f => tone({ f, t:0.42, dur:0.35, vol:0.04 })); } },
-  dino: { say:'크르릉… 꺄웅!', dur:1000, play() {
-    vox({ dur:0.45, f:[[0,120],[1,140]], v:[[0,'u'],[0.5,'o']], vol:0.32, rasp:0.5, raspRate:30, drive:2.5, breath:0.25, scale:1.0, attack:0.12 });
-    vox({ t:0.6, dur:0.2, f:[[0,1000],[0.4,1300],[1,900]], v:[[0,'a'],[0.6,'u']], vol:0.32, scale:1.6, drive:1.3, attack:0.005 }); } },
-  party: { say:'와아~!', dur:900, play() {
-    noise({ dur:0.05, vol:0.22, freq:1500, q:0.5 });
-    for (let i = 0; i < 4; i++) vox({ t:0.05+i*0.03, dur:0.55, f:[[0,380+i*70],[0.2,480+i*70],[1,440+i*60]], v:[[0,'u'],[0.15,'a']], vol:0.12, vib:10, vibRate:5+i, breath:0.25, drive:1.4, scale:1.35+i*0.05 }); } },
-  headphones: { say:'빠빠빠 빠~앙!', dur:1000, play() {
-    [0, 0.14, 0.28].forEach(t => airhorn(t, 0.08, 0.12)); airhorn(0.42, 0.4, 0.12); } },
+  yuzu: { say:'삐이익!', dur:650, play() {                       // 마멋 경계 휘파람
+    whistle({ f:[[0,1700],[0.15,2300],[0.7,2200],[1,1900]], dur:0.38, vol:0.3, vib:40, vibRate:16, breath:0.05 });
+    vox({ dur:0.3, f:[[0,900],[0.2,1150],[1,1000]], v:'i', vol:0.07, scale:1.6, drive:1.2, breath:0.05 }); } },
+  towel: { say:'끅끅끅~', dur:1000, play() {                     // 카피바라 만족 가르랑(클릭)
+    for (let i = 0; i < 9; i++) click(i * 0.065, 0.2, 800 + Math.random() * 400);
+    tone({ type:'triangle', f:120, dur:0.6, vol:0.08, lp:300 });
+    whistle({ t:0.66, f:[[0,900],[1,1100]], dur:0.15, vol:0.12 }); } },
+  flower: { say:'뀨잇! 뀨잇!', dur:900, play() {                  // 기니피그 "윅윅"
+    [[0, 1000], [0.24, 1100], [0.48, 1250]].forEach(([t, b]) => wheek(t, b)); } },
+  ribbon: { say:'휘~우~', dur:800, play() {                      // 카피바라 다정한 휘파람
+    whistle({ f:[[0,1100],[1,1500]], dur:0.22, vol:0.24 });
+    whistle({ t:0.3, f:[[0,1500],[1,1000]], dur:0.32, vol:0.24, vib:15, vibRate:8 }); } },
+  beanie: { say:'킁킁… 찍!', dur:800, play() {                    // 햄스터 킁킁 + 재채기 + 찍
+    [0, 0.15].forEach(t => noise({ t, dur:0.06, vol:0.2, ftype:'bandpass', freq:2500, q:0.8 }));
+    noise({ t:0.4, dur:0.07, vol:0.22, ftype:'bandpass', freq:3500, q:0.8 });
+    whistle({ t:0.48, f:[[0,1400],[0.5,2000],[1,1700]], dur:0.1, vol:0.28, breath:0 }); } },
+  glasses: { say:'웍! 웍!', dur:700, play() {                     // 카피바라 짖기(헛기침 같은 경고음)
+    [0, 0.22].forEach(t => { vox({ t, dur:0.09, f:[[0,260],[1,200]], v:'o', vol:0.32, breath:0.6, drive:1.6, rasp:0.2, raspRate:40, scale:1.1, attack:0.005, release:0.04 });
+      noise({ t, dur:0.08, vol:0.08, ftype:'lowpass', freq:900, q:0.7 }); }); } },
+  sprout: { say:'위~유! 위~유!', dur:900, play() {                // 프레리독 점프 울음
+    [0, 0.35].forEach(t => whistle({ t, f:[[0,900],[0.4,1800],[1,800]], dur:0.25, vol:0.25, breath:0.03 })); } },
+  crown: { say:'삐이이이~', dur:900, play() {                     // 마멋의 길고 당당한 휘파람
+    whistle({ f:[[0,2100],[0.1,2300],[1,1500]], dur:0.7, vol:0.24, vib:25, vibRate:7, breath:0.04 }); } },
+  strawberry: { say:'오독오독 찍!', dur:800, play() {              // 이빨 갈기(오독오독) + 찍
+    for (let i = 0; i < 10; i++) click(i * 0.04, 0.22, i % 2 ? 3200 : 3800);
+    whistle({ t:0.48, f:[[0,1500],[1,2100]], dur:0.09, vol:0.25, breath:0 }); } },
+  santa: { say:'끄응~ 끄응~', dur:800, play() {                   // 낮은 그르릉
+    [0, 0.35].forEach(t => vox({ t, dur:0.25, f:[[0,150],[1,130]], v:'u', vol:0.3, rasp:0.5, raspRate:22, drive:1.5, breath:0.3, scale:1.0 })); } },
+  bee: { say:'칩칩칩칩!', dur:700, play() {                       // 다람쥐 칩 트릴
+    for (let i = 0; i < 6; i++) whistle({ t:i * 0.07, f:[[0,3000],[1,1900]], dur:0.045, vol:0.25, breath:0 }); } },
+  ninja: { say:'삑! 삑!', dur:600, play() {                       // 짧고 날카로운 경계음
+    [0, 0.18].forEach(t => whistle({ t, f:[[0,2000],[0.3,2400],[1,2200]], dur:0.1, vol:0.28, breath:0.03 })); } },
+  dino: { say:'브르르… 찍!', dur:1000, play() {                    // 기니피그 우르릉 → 찍
+    vox({ dur:0.5, f:100, v:'u', vol:0.3, rasp:0.8, raspRate:26, drive:1.6, breath:0.2, scale:1.0, attack:0.05 });
+    whistle({ t:0.65, f:[[0,1600],[1,2200]], dur:0.08, vol:0.28, breath:0 }); } },
+  party: { say:'뀨뀨뀨~!', dur:900, play() {                      // 기니피그 떼창
+    [[0,1000],[0.06,1250],[0.12,1500],[0.34,1100],[0.4,1350],[0.46,1600]].forEach(([t, b]) => wheek(t, b, 0.16)); } },
+  headphones: { say:'츄츄 츄츄 휘익!', dur:1000, play() {          // 기니피그 "추추" 박자 + 휘파람 스윕
+    [0, 0.12, 0.24, 0.36].forEach((t, i) => { noise({ t, dur:0.04, vol:0.2, ftype:'bandpass', freq:700, q:1.5 }); if (i % 2 === 0) tone({ f:[[0,120],[1,60]], t, dur:0.1, vol:0.18 }); });
+    whistle({ t:0.5, f:[[0,900],[1,2200]], dur:0.25, vol:0.22 }); } },
 };
-const SIG_LV = {yuzu: 0.61, towel: 1.36, flower: 0.73, ribbon: 0.69, beanie: 0.95, glasses: 1.18, sprout: 1.18, crown: 1.09, strawberry: 1.3, santa: 1.29, bee: 1.23, ninja: 0.95, dino: 0.9, party: 1.19, headphones: 2.2}; // 소리별 음량 보정
+const SIG_LV = {yuzu: 0.82, towel: 2.4, flower: 0.97, ribbon: 1.03, beanie: 1.05, glasses: 1.25, sprout: 1.0, crown: 1.03, strawberry: 1.11, santa: 1.43, bee: 1.06, ninja: 0.92, dino: 1.44, party: 1.17, headphones: 1.25}; // 소리별 음량 보정
 const SIG_MASTER = 0.5;  // 카피바라 소리 전체 음량 (0~1)
 let lastSig = null;
 function signature(k) {
@@ -498,8 +506,8 @@ function signature(k) {
     if (lastSig) { const g0 = lastSig; g0.gain.setTargetAtTime(0, AC.currentTime, 0.03); setTimeout(() => g0.disconnect(), 300); }
     const g = AC.createGain(); g.gain.value = (SIG_LV[TYPES[k].acc] || 1) * SIG_MASTER;
     // 날카로운 고음을 깎아 부드럽게 섞이도록
-    const lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2800; lp.Q.value = 0.5;
-    const hs = AC.createBiquadFilter(); hs.type = 'highshelf'; hs.frequency.value = 1800; hs.gain.value = -5;
+    const lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5200; lp.Q.value = 0.5;
+    const hs = AC.createBiquadFilter(); hs.type = 'highshelf'; hs.frequency.value = 3500; hs.gain.value = -4;
     g.connect(lp); lp.connect(hs); hs.connect(sfxBus); lastSig = g;
     SIGDEST = g; try { sg.play(); } finally { SIGDEST = null; }
   }
@@ -963,7 +971,7 @@ function actPose(a, P, e, o, now) {
     case 'glasses': P.rot -= 0.1 * k; P.headRot -= 0.08 * k; once('fx', () => { addP({ kind:'star', x:hx - s * 0.14, y:hy + s * 0.12, size:s * 0.16, life:600, color:'#fff' }); }); break;
     case 'sprout': { const sp = Math.exp(-e * 4) * Math.sin(e * 40); P.sy *= 1 + 0.18 * sp; P.sx *= 1 - 0.1 * sp; break; }
     case 'crown': P.sy *= 1 + 0.08 * k; P.headRot -= 0.14 * k; once('fx', () => stars(hx, hy - s * 0.3, s * 0.5, 6)); break;
-    case 'strawberry': if (e < 0.36) { P.mouth = Math.floor(e * 24) % 2 ? 'flat' : 'o'; P.sx *= 1.05; } else { P.eye = 'relax'; P.mouth = 'open'; P.mouthOpen = 0.9; P.sy *= 1 + 0.05 * Math.sin(e * 60); P.headRot -= 0.12; } break;
+    case 'strawberry': if (e < 0.6) { P.mouth = Math.floor(e * 40) % 2 ? 'flat' : 'o'; P.sx *= 1.05; } else { P.eye = 'happy'; P.mouth = 'open'; P.mouthOpen = 0.5; } break;
     case 'santa': dy -= Math.abs(Math.sin(e * Math.PI * 3)) * s * 0.1; P.rot += Math.sin(e * Math.PI * 6) * 0.05; break;
     case 'bee': P.rot += Math.sin(e * 70) * 0.06 * k; dx += Math.sin(e * 50) * s * 0.04 * k; dy -= s * 0.1 * k; break;
     case 'ninja': dx += (e < 0.25 ? -e / 0.25 : e < 0.45 ? -1 + (e - 0.25) / 0.2 * 2 : 1 - (e - 0.45) / 0.55) * s * 0.18;
